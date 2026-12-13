@@ -36,6 +36,20 @@ jobs:
       - name: Run Android lint
         run: ./gradlew :app:lintDebug
 
+      # The AI Studio Gradle configuration expects this exact debug keystore path.
+      # Generate an ephemeral CI-only key; never use it for release signing.
+      - name: Generate CI debug keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
       - name: Compile debug APK
         run: ./gradlew :app:assembleDebug
 
