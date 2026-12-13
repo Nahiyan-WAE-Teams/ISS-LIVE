@@ -1,0 +1,6 @@
+{
+  "name": "ISS LIVE",
+  "description": "Watch publicly available International Space Station live video streams with a hybrid Media3 and LibVLC player.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,99 @@
+<resources>
+    <string name="app_name">ISS LIVE</string>
+    <string name="app_subtitle">Orbital Video Feeds</string>
+
+    <!-- Navigation -->
+    <string name="nav_live">Live</string>
+    <string name="nav_sources">Sources</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Status Badges -->
+    <string name="status_live">LIVE</string>
+    <string name="status_paused">PAUSED</string>
+    <string name="status_buffering">BUFFERING</string>
+    <string name="status_connecting">CONNECTING</string>
+    <string name="status_resolving">RESOLVING</string>
+    <string name="status_reconnecting">RECONNECTING</string>
+    <string name="status_offline">OFFLINE</string>
+    <string name="status_unavailable">UNAVAILABLE</string>
+    <string name="status_ready">READY</string>
+    <string name="status_available">AVAILABLE</string>
+    <string name="status_unknown">UNVERIFIED</string>
+
+    <!-- Network -->
+    <string name="network_online">Online</string>
+    <string name="network_offline">No Internet</string>
+
+    <!-- Live Screen -->
+    <string name="section_current_stream">Current Stream</string>
+    <string name="section_available_sources">Available Sources</string>
+    <string name="action_view_all_sources">All sources</string>
+    <string name="action_play">Play stream</string>
+    <string name="action_pause">Pause stream</string>
+    <string name="action_resume">Resume stream</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_mute">Mute audio</string>
+    <string name="action_unmute">Unmute audio</string>
+    <string name="action_fullscreen">Enter fullscreen</string>
+    <string name="action_exit_fullscreen">Exit fullscreen</string>
+    <string name="action_settings">Open settings</string>
+    <string name="action_refresh_sources">Refresh availability</string>
+    <string name="action_navigate_back">Navigate back</string>
+    <string name="dock_play">Play</string>
+    <string name="dock_pause">Pause</string>
+    <string name="dock_resume">Resume</string>
+    <string name="dock_mute">Mute</string>
+    <string name="dock_muted">Muted</string>
+    <string name="dock_retry">Retry</string>
+    <string name="dock_expand">Expand</string>
+    <string name="label_backend_format">Engine: %1$s</string>
+    <string name="label_quality_format">Quality: %1$s</string>
+    <string name="label_last_checked_format">Checked %1$s</string>
+    <string name="idle_prompt_title">Ready to observe</string>
+    <string name="idle_prompt_subtitle">Tap play to resolve and stream the selected ISS feed.</string>
+    <string name="sources_summary_available">%1$d of %2$d active</string>
+
+    <!-- Sources Screen -->
+    <string name="sources_screen_title">Stream Sources</string>
+    <string name="sources_screen_subtitle">Verified public ISS and NASA video feeds. Availability reflects live stream checks.</string>
+    <string name="source_selected_badge">Selected</string>
+    <string name="source_unavailable_note">This feed is currently offline or not broadcasting a public stream. Selecting it will check again or choose another source.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_screen_title">Settings</string>
+    <string name="settings_section_playback">Playback Engine</string>
+    <string name="settings_backend_title">Playback Backend</string>
+    <string name="settings_backend_subtitle">Automatic uses Media3 ExoPlayer and falls back to LibVLC if needed.</string>
+    <string name="settings_backend_auto">Automatic</string>
+    <string name="settings_backend_media3">Media3</string>
+    <string name="settings_backend_libvlc">LibVLC</string>
+    <string name="settings_quality_title">Preferred Stream Quality</string>
+    <string name="settings_quality_auto">Adaptive (Auto)</string>
+    <string name="settings_quality_unavailable">Quality options appear when the active stream exposes multiple renditions.</string>
+    <string name="settings_autoplay_title">Autoplay on launch</string>
+    <string name="settings_autoplay_subtitle">Automatically resolve and play the selected stream when opening the app.</string>
+    <string name="settings_retry_title">Automatic reconnection</string>
+    <string name="settings_retry_subtitle">Use bounded exponential backoff when a live stream drops unexpectedly.</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_section_about">About &amp; Transparency</string>
+    <string name="settings_privacy_title">Privacy</string>
+    <string name="settings_privacy_body">ISS LIVE collects no analytics, location, or account data. Network access is used solely to verify and play public ISS video streams. Temporary stream URLs are never stored permanently.</string>
+    <string name="settings_notices_title">Open-Source Notices</string>
+    <string name="settings_notices_body">Built with AndroidX Media3 (Apache 2.0), LibVLC Android (LGPLv2.1+), NewPipeExtractor (GPLv3), OkHttp (Apache 2.0), Kotlinx Serialization (Apache 2.0), and Jetpack Compose (Apache 2.0).</string>
+    <string name="settings_version_format">Version %1$s</string>
+
+    <!-- Player Messages -->
+    <string name="msg_resolving_source">Resolving live stream endpoint…</string>
+    <string name="msg_connecting">Connecting to the stream…</string>
+    <string name="msg_buffering">The stream is buffering…</string>
+    <string name="msg_reconnecting">Connection interrupted. Retrying…</string>
+    <string name="msg_network_offline">No internet connection. Check Wi-Fi or mobile data and retry.</string>
+    <string name="msg_source_unavailable">This source is currently unavailable.</string>
+    <string name="msg_source_temporarily_offline">This source is temporarily offline.</string>
+    <string name="msg_playback_failed">Playback failed. Try another source or retry.</string>
+    <string name="msg_fallback_libvlc">Switching to LibVLC fallback engine…</string>
+</resources>
