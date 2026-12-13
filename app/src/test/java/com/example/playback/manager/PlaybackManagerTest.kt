@@ -93,6 +93,10 @@ class PlaybackManagerTest {
             _playbackState.value = PlaybackState.Idle
         }
 
+        fun simulateBuffering() {
+            _playbackState.value = PlaybackState.Buffering(engineType)
+        }
+
         override fun release() = Unit
     }
 
@@ -150,6 +154,9 @@ class PlaybackManagerTest {
         private val state = MutableStateFlow(initial)
         override val isOnline: StateFlow<Boolean> = state
         override fun currentOnlineStatus(): Boolean = state.value
+        fun setOnline(online: Boolean) {
+            state.value = online
+        }
     }
 
     private val noOpLogger = object : AppLogger {
@@ -248,6 +255,116 @@ class PlaybackManagerTest {
 
         advanceUntilIdle()
         assertEquals(UserPreferences.DEFAULT_SOURCE_ID, manager.snapshot.value.activeSourceId)
+        manager.release()
+    }
+
+    @Test
+    fun `auto resumes stream when network drops during buffering and returns`() = runTest(testDispatcher) {
+        val media3 = FakeStreamPlayer(EngineType.MEDIA3)
+        val networkMonitor = FakeNetworkMonitor(true)
+        val manager = PlaybackManager(
+            streamRepository = FakeStreamRepo(),
+            preferencesRepository = FakePreferencesRepo(),
+            networkMonitor = networkMonitor,
+            media3Player = media3,
+            libVlcPlayer = FakeStreamPlayer(EngineType.LIBVLC),
+            logger = noOpLogger,
+            mainDispatcher = testDispatcher
+        )
+
+        manager.playSource(UserPreferences.DEFAULT_SOURCE_ID)
+        advanceUntilIdle()
+        assertEquals(1, media3.playCalls)
+        assertTrue(manager.snapshot.value.playbackState is PlaybackState.Playing)
+
+        // Drop network and drain buffer into Buffering
+        networkMonitor.setOnline(false)
+        media3.simulateBuffering()
+        advanceUntilIdle()
+
+        val failedState = manager.snapshot.value.playbackState as PlaybackState.Failed
+        assertEquals(PlaybackErrorType.NETWORK_OFFLINE, failedState.error.type)
+
+        // Restore network -> should auto-resume playback
+        networkMonitor.setOnline(true)
+        advanceUntilIdle()
+
+        assertEquals(2, media3.playCalls)
+        assertTrue(manager.snapshot.value.playbackState is PlaybackState.Playing)
+        manager.release()
+    }
+
+    @Test
+    fun `does not auto resume when idle or when auto reconnect is disabled`() = runTest(testDispatcher) {
+        val media3 = FakeStreamPlayer(EngineType.MEDIA3)
+        val networkMonitor = FakeNetworkMonitor(true)
+        val prefsRepo = FakePreferencesRepo().apply {
+            setAutoReconnectEnabled(false)
+        }
+        val manager = PlaybackManager(
+            streamRepository = FakeStreamRepo(),
+            preferencesRepository = prefsRepo,
+            networkMonitor = networkMonitor,
+            media3Player = media3,
+            libVlcPlayer = FakeStreamPlayer(EngineType.LIBVLC),
+            logger = noOpLogger,
+            mainDispatcher = testDispatcher
+        )
+
+        advanceUntilIdle()
+        networkMonitor.setOnline(false)
+        advanceUntilIdle()
+        networkMonitor.setOnline(true)
+        advanceUntilIdle()
+
+        assertEquals(0, media3.playCalls)
+
+        // Start playback, then drop while autoReconnectEnabled = false
+        manager.playSource(UserPreferences.DEFAULT_SOURCE_ID)
+        advanceUntilIdle()
+        networkMonitor.setOnline(false)
+        media3.simulateBuffering()
+        advanceUntilIdle()
+        assertTrue(manager.snapshot.value.playbackState is PlaybackState.Failed)
+
+        networkMonitor.setOnline(true)
+        advanceUntilIdle()
+        assertEquals(1, media3.playCalls)
+        manager.release()
+    }
+
+    @Test
+    fun `resumes when returning to foreground after network was restored`() = runTest(testDispatcher) {
+        val media3 = FakeStreamPlayer(EngineType.MEDIA3)
+        val networkMonitor = FakeNetworkMonitor(true)
+        val manager = PlaybackManager(
+            streamRepository = FakeStreamRepo(),
+            preferencesRepository = FakePreferencesRepo(),
+            networkMonitor = networkMonitor,
+            media3Player = media3,
+            libVlcPlayer = FakeStreamPlayer(EngineType.LIBVLC),
+            logger = noOpLogger,
+            mainDispatcher = testDispatcher
+        )
+
+        manager.playSource(UserPreferences.DEFAULT_SOURCE_ID)
+        advanceUntilIdle()
+
+        networkMonitor.setOnline(false)
+        media3.simulateBuffering()
+        advanceUntilIdle()
+        assertTrue(manager.snapshot.value.playbackState is PlaybackState.Failed)
+
+        // User backgrounds app to re-enable Wi-Fi, then returns to foreground
+        manager.onAppBackgrounded()
+        networkMonitor.setOnline(true)
+        advanceUntilIdle()
+        assertEquals(1, media3.playCalls)
+
+        manager.onAppForegrounded()
+        advanceUntilIdle()
+        assertEquals(2, media3.playCalls)
+        assertTrue(manager.snapshot.value.playbackState is PlaybackState.Playing)
         manager.release()
     }
 }

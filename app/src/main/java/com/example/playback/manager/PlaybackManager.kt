@@ -70,6 +70,9 @@ class PlaybackManager(
     private var fallbackAttemptedForSession: Boolean = false
     private var userInitiatedPause: Boolean = false
     private var pausedOnBackground: Boolean = false
+    private var isAppForegrounded: Boolean = true
+    private var resumeWhenOnline: Boolean = false
+    private var wasOffline: Boolean = false
     private var autoplayTriggered: Boolean = false
 
     init {
@@ -122,23 +125,36 @@ class PlaybackManager(
         scope.launch {
             networkMonitor.isOnline.collectLatest { online ->
                 if (!online) {
+                    wasOffline = true
                     val state = _snapshot.value.playbackState
-                    if (state is PlaybackState.Connecting ||
+                    if (state is PlaybackState.Resolving ||
+                        state is PlaybackState.Connecting ||
                         state is PlaybackState.Buffering ||
                         state is PlaybackState.Reconnecting
                     ) {
-                        playJob?.cancel()
-                        activePlayer.stop()
-                        _snapshot.update {
-                            it.copy(
-                                playbackState = PlaybackState.Failed(
-                                    PlaybackError(
-                                        type = PlaybackErrorType.NETWORK_OFFLINE,
-                                        message = "No internet connection. Check Wi-Fi or mobile data and retry.",
-                                        isRetryable = true
-                                    )
-                                ),
-                                statusNotice = null
+                        handleNetworkDroppedWhileActive()
+                    }
+                } else {
+                    val restoredFromOffline = wasOffline
+                    wasOffline = false
+                    if (restoredFromOffline) {
+                        launch {
+                            streamRepository.refreshAvailability(force = false)
+                        }
+                        val state = _snapshot.value.playbackState
+                        val isOfflineFailure = state is PlaybackState.Failed &&
+                            state.error.type == PlaybackErrorType.NETWORK_OFFLINE
+                        if (resumeWhenOnline &&
+                            isOfflineFailure &&
+                            isAppForegrounded &&
+                            currentPreferences.autoReconnectEnabled &&
+                            !userInitiatedPause
+                        ) {
+                            resumeWhenOnline = false
+                            playSource(
+                                sourceId = _snapshot.value.activeSourceId,
+                                resetRetryState = true,
+                                notice = "Connection restored. Resuming stream…"
                             )
                         }
                     }
@@ -147,7 +163,11 @@ class PlaybackManager(
         }
     }
 
-    fun playSource(sourceId: String, resetRetryState: Boolean = true) {
+    fun playSource(
+        sourceId: String,
+        resetRetryState: Boolean = true,
+        notice: String? = null
+    ) {
         playJob?.cancel()
         if (resetRetryState) {
             retryAttemptCount = 0
@@ -155,6 +175,7 @@ class PlaybackManager(
         }
         userInitiatedPause = false
         pausedOnBackground = false
+        resumeWhenOnline = false
 
         playJob = scope.launch {
             preferencesRepository.setSelectedSourceId(sourceId)
@@ -162,6 +183,8 @@ class PlaybackManager(
             val title = source?.title ?: "ISS Stream"
 
             if (!networkMonitor.currentOnlineStatus()) {
+                wasOffline = true
+                resumeWhenOnline = currentPreferences.autoReconnectEnabled
                 activePlayer.stop()
                 _snapshot.update {
                     it.copy(
@@ -183,7 +206,7 @@ class PlaybackManager(
                 it.copy(
                     activeSourceId = sourceId,
                     playbackState = PlaybackState.Resolving(title),
-                    statusNotice = null
+                    statusNotice = notice
                 )
             }
 
@@ -232,6 +255,7 @@ class PlaybackManager(
             is PlaybackState.Buffering,
             is PlaybackState.Connecting -> {
                 userInitiatedPause = true
+                resumeWhenOnline = false
                 activePlayer.pause()
             }
             is PlaybackState.Paused -> {
@@ -268,6 +292,7 @@ class PlaybackManager(
     }
 
     fun onAppBackgrounded() {
+        isAppForegrounded = false
         val state = _snapshot.value.playbackState
         if (state is PlaybackState.Playing || state is PlaybackState.Buffering || state is PlaybackState.Connecting) {
             pausedOnBackground = true
@@ -276,9 +301,31 @@ class PlaybackManager(
     }
 
     fun onAppForegrounded() {
+        isAppForegrounded = true
         if (pausedOnBackground && !userInitiatedPause) {
             pausedOnBackground = false
-            activePlayer.resume()
+            if (networkMonitor.currentOnlineStatus()) {
+                activePlayer.resume()
+            } else {
+                handleNetworkDroppedWhileActive()
+            }
+            return
+        }
+        val state = _snapshot.value.playbackState
+        val isOfflineFailure = state is PlaybackState.Failed &&
+            state.error.type == PlaybackErrorType.NETWORK_OFFLINE
+        if (resumeWhenOnline &&
+            isOfflineFailure &&
+            networkMonitor.currentOnlineStatus() &&
+            currentPreferences.autoReconnectEnabled &&
+            !userInitiatedPause
+        ) {
+            resumeWhenOnline = false
+            playSource(
+                sourceId = _snapshot.value.activeSourceId,
+                resetRetryState = true,
+                notice = "Connection restored. Resuming stream…"
+            )
         }
     }
 
@@ -343,8 +390,26 @@ class PlaybackManager(
                                 )
                             }
                         }
+                        is PlaybackState.Buffering,
+                        is PlaybackState.Connecting -> {
+                            if (!networkMonitor.currentOnlineStatus()) {
+                                handleNetworkDroppedWhileActive()
+                            } else {
+                                _snapshot.update { it.copy(playbackState = state) }
+                            }
+                        }
                         is PlaybackState.Failed -> {
                             handlePlaybackFailure(state.error)
+                        }
+                        is PlaybackState.Idle -> {
+                            val current = _snapshot.value.playbackState
+                            if (current !is PlaybackState.Failed &&
+                                current !is PlaybackState.Unavailable &&
+                                current !is PlaybackState.Resolving &&
+                                current !is PlaybackState.Reconnecting
+                            ) {
+                                _snapshot.update { it.copy(playbackState = state) }
+                            }
                         }
                         else -> {
                             _snapshot.update { it.copy(playbackState = state) }
@@ -362,20 +427,28 @@ class PlaybackManager(
         }
     }
 
+    private fun handleNetworkDroppedWhileActive() {
+        playJob?.cancel()
+        activePlayer.stop()
+        wasOffline = true
+        resumeWhenOnline = currentPreferences.autoReconnectEnabled && !userInitiatedPause
+        _snapshot.update {
+            it.copy(
+                playbackState = PlaybackState.Failed(
+                    PlaybackError(
+                        type = PlaybackErrorType.NETWORK_OFFLINE,
+                        message = "No internet connection. Check Wi-Fi or mobile data and retry.",
+                        isRetryable = true
+                    )
+                ),
+                statusNotice = null
+            )
+        }
+    }
+
     private fun handlePlaybackFailure(error: PlaybackError) {
         if (!networkMonitor.currentOnlineStatus()) {
-            _snapshot.update {
-                it.copy(
-                    playbackState = PlaybackState.Failed(
-                        PlaybackError(
-                            type = PlaybackErrorType.NETWORK_OFFLINE,
-                            message = "No internet connection. Check Wi-Fi or mobile data and retry.",
-                            isRetryable = true
-                        )
-                    ),
-                    statusNotice = null
-                )
-            }
+            handleNetworkDroppedWhileActive()
             return
         }
 
